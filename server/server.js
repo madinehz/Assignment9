@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
-import Book from './models/Book.js';
+import Book, { GENRES } from './models/Book.js';
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
@@ -19,6 +19,7 @@ app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Locatio
 app.use(express.json());
 
 const AUTHOR_FIELDS = ['name', 'born'];
+const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
 
 function pick(body, fields) {
   const source = typeof body === 'object' && body !== null && !Array.isArray(body) ? body : {};
@@ -36,6 +37,93 @@ function readId(req, res) {
 
 function notFound(res, what, id) {
   return res.status(404).json({ error: `${what} with id ${id} not found` });
+}
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function validateListQuery(query) {
+  const known = ['genre', 'read', 'author', 'tag', 'q', 'sort', 'order', 'limit', 'page'];
+  for (const key of known) {
+    if (Array.isArray(query[key])) {
+      return { error: `Query parameter "${key}" must not be repeated` };
+    }
+  }
+
+  const filter = {};
+  const options = { sort: 'createdAt', order: 'asc', limit: 10, page: 1 };
+
+  if (query.genre !== undefined) {
+    if (!GENRES.includes(query.genre)) {
+      return { error: `genre must be one of: ${GENRES.join(', ')}` };
+    }
+    filter.genre = query.genre;
+  }
+
+  if (query.read !== undefined) {
+    if (query.read !== 'true' && query.read !== 'false') {
+      return { error: 'read must be "true" or "false"' };
+    }
+    filter.read = query.read === 'true';
+  }
+
+  if (query.author !== undefined) {
+    if (!mongoose.isObjectIdOrHexString(query.author)) {
+      return { error: 'author must be a valid author id' };
+    }
+    filter.author = query.author;
+  }
+
+  if (query.tag !== undefined) {
+    const tag = String(query.tag).trim().toLowerCase();
+    if (tag.length < 1 || tag.length > 20) {
+      return { error: 'tag must be 1 to 20 characters long' };
+    }
+    filter.tags = tag;
+  }
+
+  if (query.q !== undefined) {
+    const q = String(query.q).trim();
+    if (q.length > 100) {
+      return { error: 'q must be at most 100 characters long' };
+    }
+    if (q !== '') {
+      filter.title = { $regex: escapeRegex(q), $options: 'i' };
+    }
+  }
+
+  if (query.sort !== undefined) {
+    if (!SORT_FIELDS.includes(query.sort)) {
+      return { error: `sort must be one of: ${SORT_FIELDS.join(', ')}` };
+    }
+    options.sort = query.sort;
+  }
+
+  if (query.order !== undefined) {
+    if (query.order !== 'asc' && query.order !== 'desc') {
+      return { error: 'order must be "asc" or "desc"' };
+    }
+    options.order = query.order;
+  }
+
+  if (query.limit !== undefined) {
+    const limit = Number(query.limit);
+    if (!/^\d+$/.test(query.limit) || limit < 1 || limit > 50) {
+      return { error: 'limit must be an integer from 1 to 50' };
+    }
+    options.limit = limit;
+  }
+
+  if (query.page !== undefined) {
+    const page = Number(query.page);
+    if (!/^\d+$/.test(query.page) || page < 1) {
+      return { error: 'page must be a positive integer' };
+    }
+    options.page = page;
+  }
+
+  return { filter, options };
 }
 
 function translateDbError(err) {
@@ -109,6 +197,40 @@ app.delete('/api/authors/:id', async (req, res) => {
 
   await author.deleteOne();
   res.status(204).end();
+});
+
+app.get('/api/books', async (req, res) => {
+  const { error, filter, options } = validateListQuery(req.query);
+  if (error) {
+    return res.status(400).json({ error });
+  }
+
+  const direction = options.order === 'desc' ? -1 : 1;
+  const skip = (options.page - 1) * options.limit;
+
+  const [books, total] = await Promise.all([
+    Book.find(filter)
+      .sort({ [options.sort]: direction, _id: direction })
+      .collation({ locale: 'en' })
+      .skip(skip)
+      .limit(options.limit)
+      .populate('author', 'name'),
+    Book.countDocuments(filter),
+  ]);
+
+  res.set('X-Total-Count', String(total));
+  res.json(books);
+});
+
+app.get('/api/books/:id', async (req, res) => {
+  const id = readId(req, res);
+  if (id === null) return;
+
+  const book = await Book.findById(id).populate('author', 'name');
+  if (!book) {
+    return notFound(res, 'Book', id);
+  }
+  res.json(book);
 });
 
 app.get('/api/crash', async () => {
