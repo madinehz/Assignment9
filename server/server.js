@@ -19,6 +19,7 @@ app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Locatio
 app.use(express.json());
 
 const AUTHOR_FIELDS = ['name', 'born'];
+const BOOK_FIELDS = ['title', 'author', 'year', 'genre', 'read', 'rating', 'tags'];
 const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
 
 function pick(body, fields) {
@@ -37,6 +38,14 @@ function readId(req, res) {
 
 function notFound(res, what, id) {
   return res.status(404).json({ error: `${what} with id ${id} not found` });
+}
+
+async function checkAuthorExists(authorId) {
+  if (!mongoose.isObjectIdOrHexString(authorId)) {
+    return `author must be the id of an existing author ("${authorId}" is not a valid id)`;
+  }
+  const exists = await Author.exists({ _id: authorId });
+  return exists ? null : `author with id ${authorId} does not exist`;
 }
 
 function escapeRegex(text) {
@@ -230,6 +239,79 @@ app.get('/api/books/:id', async (req, res) => {
   if (!book) {
     return notFound(res, 'Book', id);
   }
+  res.json(book);
+});
+
+app.post('/api/books', async (req, res) => {
+  const fields = pick(req.body, BOOK_FIELDS);
+
+  if (fields.author !== undefined) {
+    const authorError = await checkAuthorExists(fields.author);
+    if (authorError) {
+      return res.status(400).json({ error: authorError });
+    }
+  }
+
+  const book = new Book(fields);
+  await book.save();
+  await book.populate('author', 'name');
+  res.status(201).location(`/api/books/${book.id}`).json(book);
+});
+
+app.put('/api/books/:id', async (req, res) => {
+  const id = readId(req, res);
+  if (id === null) return;
+
+  const book = await Book.findById(id);
+  if (!book) {
+    return notFound(res, 'Book', id);
+  }
+
+  const fields = pick(req.body, BOOK_FIELDS);
+  if (fields.author !== undefined) {
+    const authorError = await checkAuthorExists(fields.author);
+    if (authorError) {
+      return res.status(400).json({ error: authorError });
+    }
+  }
+
+  book.title = fields.title;
+  book.author = fields.author;
+  book.year = fields.year;
+  book.genre = fields.genre ?? 'other';
+  book.read = fields.read ?? false;
+  book.rating = fields.rating ?? null;
+  book.tags = fields.tags ?? [];
+  await book.save();
+  await book.populate('author', 'name');
+  res.json(book);
+});
+
+app.patch('/api/books/:id', async (req, res) => {
+  const id = readId(req, res);
+  if (id === null) return;
+
+  const book = await Book.findById(id);
+  if (!book) {
+    return notFound(res, 'Book', id);
+  }
+
+  const fields = pick(req.body, BOOK_FIELDS);
+  if (Object.keys(fields).length === 0) {
+    return res
+      .status(400)
+      .json({ error: `PATCH body must contain at least one of: ${BOOK_FIELDS.join(', ')}` });
+  }
+  if (fields.author !== undefined) {
+    const authorError = await checkAuthorExists(fields.author);
+    if (authorError) {
+      return res.status(400).json({ error: authorError });
+    }
+  }
+
+  book.set(fields);
+  await book.save();
+  await book.populate('author', 'name');
   res.json(book);
 });
 
