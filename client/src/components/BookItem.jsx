@@ -31,6 +31,15 @@ export default function BookItem({ book, onPatch, onDelete, onEdit }) {
       <div className="book-info">
         <strong>{book.title}</strong> by {book.author?.name ?? 'Unknown author'} ({book.year})
         <span className="genre">{book.genre}</span>
+        {book.tags.length > 0 && (
+          <div className="tags">
+            {book.tags.map((tag) => (
+              <span key={tag} className="tag">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="book-actions">

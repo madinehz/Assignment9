@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { GENRES } from './genres.js';
 import ErrorMessage from './ErrorMessage.jsx';
 
-const EMPTY_FORM = { title: '', author: '', year: '', genre: 'fiction', read: false, rating: '' };
+const EMPTY_FORM = {
+  title: '',
+  author: '',
+  year: '',
+  genre: 'fiction',
+  read: false,
+  rating: '',
+  tags: '',
+};
 
 function toFormState(book) {
   if (!book) return EMPTY_FORM;
@@ -13,7 +21,15 @@ function toFormState(book) {
     genre: book.genre,
     read: book.read,
     rating: book.rating === null ? '' : String(book.rating),
+    tags: book.tags.join(', '),
   };
+}
+
+function parseTags(text) {
+  return text
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '');
 }
 
 export default function BookForm({ book, authors, onSubmit, onCancel }) {
@@ -44,6 +60,7 @@ export default function BookForm({ book, authors, onSubmit, onCancel }) {
         genre: form.genre,
         read: form.read,
         rating: form.rating === '' ? null : Number(form.rating),
+        tags: parseTags(form.tags),
       });
       if (!isEdit) {
         setForm(EMPTY_FORM);
@@ -107,6 +124,11 @@ export default function BookForm({ book, authors, onSubmit, onCancel }) {
             </option>
           ))}
         </select>
+      </label>
+
+      <label className="wide">
+        Tags (comma-separated)
+        <input name="tags" value={form.tags} onChange={handleChange} placeholder="classic, space" />
       </label>
 
       <ErrorMessage error={error} />
