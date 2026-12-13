@@ -5,12 +5,13 @@ import BookList from './components/BookList.jsx';
 import BookForm from './components/BookForm.jsx';
 import StatsPanel from './components/StatsPanel.jsx';
 
+const PAGE_SIZE = 10;
 const INITIAL_FILTERS = { q: '', genre: '', read: '', sort: '', order: 'asc' };
 
 export default function App() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -23,13 +24,15 @@ export default function App() {
   const [editingBook, setEditingBook] = useState(null);
   const [actionError, setActionError] = useState(null);
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   useEffect(() => {
     const controller = new AbortController();
 
-    getBooks({ ...filters, page }, controller.signal)
+    getBooks({ ...filters, page, limit: PAGE_SIZE }, controller.signal)
       .then((data) => {
         setBooks(data.books);
-        setTotalPages(data.totalPages);
+        setTotal(data.total);
         setError(null);
         setLoading(false);
       })
@@ -62,6 +65,10 @@ export default function App() {
     setStatsKey((key) => key + 1);
   }
 
+  function reloadBooks() {
+    setReloadKey((key) => key + 1);
+  }
+
   function handleFilterChange(name, value) {
     setFilters((prev) => ({ ...prev, [name]: value }));
     setPage(1);
@@ -75,7 +82,7 @@ export default function App() {
 
   async function handleCreate(data) {
     await createBook(data);
-    setReloadKey((key) => key + 1);
+    reloadBooks();
     refreshStats();
   }
 
@@ -101,8 +108,12 @@ export default function App() {
     setActionError(null);
     try {
       await deleteBook(id);
-      setBooks((prev) => prev.filter((b) => b.id !== id));
       if (editingBook?.id === id) setEditingBook(null);
+      if (books.length === 1 && page > 1) {
+        goToPage(page - 1);
+      } else {
+        reloadBooks();
+      }
       refreshStats();
     } catch (err) {
       setActionError(err.message);
@@ -112,6 +123,7 @@ export default function App() {
   return (
     <main className="app">
       <h1>Reading List</h1>
+
       <StatsPanel stats={stats} error={statsError} />
 
       <BookForm
@@ -146,7 +158,7 @@ export default function App() {
           Previous
         </button>
         <span>
-          Page {page} of {totalPages}
+          Page {page} of {totalPages} ({total} books)
         </span>
         <button
           type="button"

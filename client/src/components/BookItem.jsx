@@ -29,7 +29,7 @@ export default function BookItem({ book, onPatch, onDelete, onEdit }) {
   return (
     <li className={`book ${book.read ? 'is-read' : ''}`}>
       <div className="book-info">
-        <strong>{book.title}</strong> by {book.author} ({book.year})
+        <strong>{book.title}</strong> by {book.author?.name ?? 'Unknown author'} ({book.year})
         <span className="genre">{book.genre}</span>
       </div>
 
