@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { getBooks, getStats, createBook, replaceBook, patchBook, deleteBook } from './api/books.js';
-import { getAuthors } from './api/authors.js';
+import { getAuthors, createAuthor, deleteAuthor } from './api/authors.js';
 import BookFilters from './components/BookFilters.jsx';
 import BookList from './components/BookList.jsx';
 import BookForm from './components/BookForm.jsx';
 import StatsPanel from './components/StatsPanel.jsx';
+import AuthorsPanel from './components/AuthorsPanel.jsx';
 import ErrorMessage from './components/ErrorMessage.jsx';
 
 const PAGE_SIZE = 10;
-const INITIAL_FILTERS = { q: '', genre: '', read: '', sort: '', order: 'asc' };
+const INITIAL_FILTERS = { q: '', author: '', genre: '', read: '', sort: '', order: 'asc' };
 
 export default function App() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -24,6 +25,7 @@ export default function App() {
   const [statsKey, setStatsKey] = useState(0);
 
   const [authors, setAuthors] = useState([]);
+  const [authorsKey, setAuthorsKey] = useState(0);
 
   const [editingBook, setEditingBook] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -76,7 +78,7 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [authorsKey]);
 
   function refreshStats() {
     setStatsKey((key) => key + 1);
@@ -137,10 +139,22 @@ export default function App() {
     }
   }
 
+  async function handleCreateAuthor(data) {
+    await createAuthor(data);
+    setAuthorsKey((key) => key + 1);
+  }
+
+  async function handleDeleteAuthor(id) {
+    await deleteAuthor(id);
+    setAuthorsKey((key) => key + 1);
+    if (filters.author === id) {
+      handleFilterChange('author', '');
+    }
+  }
+
   return (
     <main className="app">
       <h1>Reading List</h1>
-
       <StatsPanel stats={stats} error={statsError} />
 
       <BookForm
@@ -151,7 +165,9 @@ export default function App() {
         onCancel={() => setEditingBook(null)}
       />
 
-      <BookFilters filters={filters} onChange={handleFilterChange} />
+      <AuthorsPanel authors={authors} onCreate={handleCreateAuthor} onDelete={handleDeleteAuthor} />
+
+      <BookFilters filters={filters} authors={authors} onChange={handleFilterChange} />
 
       <ErrorMessage error={actionError} onClose={() => setActionError(null)} />
 

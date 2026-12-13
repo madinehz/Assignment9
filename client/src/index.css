@@ -160,3 +160,27 @@ button:disabled {
   margin: 4px 0 0;
   padding-left: 20px;
 }
+
+.author-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.author-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.author-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
