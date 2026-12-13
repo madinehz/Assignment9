@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GENRES } from './genres.js';
+import ErrorMessage from './ErrorMessage.jsx';
 
 const EMPTY_FORM = { title: '', author: '', year: '', genre: 'fiction', read: false, rating: '' };
 
@@ -7,7 +8,7 @@ function toFormState(book) {
   if (!book) return EMPTY_FORM;
   return {
     title: book.title,
-    author: book.author,
+    author: book.author?.id ?? '',
     year: String(book.year),
     genre: book.genre,
     read: book.read,
@@ -15,7 +16,7 @@ function toFormState(book) {
   };
 }
 
-export default function BookForm({ book, onSubmit, onCancel }) {
+export default function BookForm({ book, authors, onSubmit, onCancel }) {
   const [form, setForm] = useState(() => toFormState(book));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -48,7 +49,7 @@ export default function BookForm({ book, onSubmit, onCancel }) {
         setForm(EMPTY_FORM);
       }
     } catch (err) {
-      setError(err.message);
+      setError(err);
     } finally {
       setSaving(false);
     }
@@ -65,7 +66,14 @@ export default function BookForm({ book, onSubmit, onCancel }) {
 
       <label>
         Author
-        <input name="author" value={form.author} onChange={handleChange} required maxLength={100} />
+        <select name="author" value={form.author} onChange={handleChange} required>
+          <option value="">Choose an author</option>
+          {authors.map((author) => (
+            <option key={author.id} value={author.id}>
+              {author.name}
+            </option>
+          ))}
+        </select>
       </label>
 
       <label>
@@ -101,7 +109,7 @@ export default function BookForm({ book, onSubmit, onCancel }) {
         </select>
       </label>
 
-      {error && <p className="error">{error}</p>}
+      <ErrorMessage error={error} />
 
       <div className="form-buttons">
         <button type="submit" disabled={saving}>

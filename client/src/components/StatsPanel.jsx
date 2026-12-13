@@ -1,6 +1,12 @@
+import ErrorMessage from './ErrorMessage.jsx';
+
 export default function StatsPanel({ stats, error }) {
   if (error) {
-    return <section className="stats error">Could not load statistics: {error}</section>;
+    return (
+      <section className="stats">
+        <ErrorMessage error={error} />
+      </section>
+    );
   }
   if (!stats) {
     return <section className="stats">Loading statistics...</section>;

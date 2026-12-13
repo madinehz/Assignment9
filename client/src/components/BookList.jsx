@@ -1,11 +1,12 @@
 import BookItem from './BookItem.jsx';
+import ErrorMessage from './ErrorMessage.jsx';
 
 export default function BookList({ books, loading, error, onPatch, onDelete, onEdit }) {
   if (loading) {
     return <p className="status">Loading books...</p>;
   }
   if (error) {
-    return <p className="status error">Could not load books: {error}</p>;
+    return <ErrorMessage error={error} />;
   }
   if (books.length === 0) {
     return <p className="status">No books found.</p>;

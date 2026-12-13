@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getBooks, getStats, createBook, replaceBook, patchBook, deleteBook } from './api/books.js';
+import { getAuthors } from './api/authors.js';
 import BookFilters from './components/BookFilters.jsx';
 import BookList from './components/BookList.jsx';
 import BookForm from './components/BookForm.jsx';
 import StatsPanel from './components/StatsPanel.jsx';
+import ErrorMessage from './components/ErrorMessage.jsx';
 
 const PAGE_SIZE = 10;
 const INITIAL_FILTERS = { q: '', genre: '', read: '', sort: '', order: 'asc' };
@@ -20,6 +22,8 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState(null);
   const [statsKey, setStatsKey] = useState(0);
+
+  const [authors, setAuthors] = useState([]);
 
   const [editingBook, setEditingBook] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -38,7 +42,7 @@ export default function App() {
       })
       .catch((err) => {
         if (err.name === 'AbortError') return;
-        setError(err.message);
+        setError(err);
         setLoading(false);
       });
 
@@ -55,11 +59,24 @@ export default function App() {
       })
       .catch((err) => {
         if (err.name === 'AbortError') return;
-        setStatsError(err.message);
+        setStatsError(err);
       });
 
     return () => controller.abort();
   }, [statsKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getAuthors(controller.signal)
+      .then((data) => setAuthors(data))
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setActionError(err);
+      });
+
+    return () => controller.abort();
+  }, []);
 
   function refreshStats() {
     setStatsKey((key) => key + 1);
@@ -100,7 +117,7 @@ export default function App() {
       setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       refreshStats();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(err);
     }
   }
 
@@ -116,7 +133,7 @@ export default function App() {
       }
       refreshStats();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(err);
     }
   }
 
@@ -129,20 +146,14 @@ export default function App() {
       <BookForm
         key={editingBook ? `edit-${editingBook.id}` : 'new'}
         book={editingBook}
+        authors={authors}
         onSubmit={editingBook ? handleReplace : handleCreate}
         onCancel={() => setEditingBook(null)}
       />
 
       <BookFilters filters={filters} onChange={handleFilterChange} />
 
-      {actionError && (
-        <p className="error">
-          {actionError}{' '}
-          <button type="button" onClick={() => setActionError(null)}>
-            x
-          </button>
-        </p>
-      )}
+      <ErrorMessage error={actionError} onClose={() => setActionError(null)} />
 
       <BookList
         books={books}
