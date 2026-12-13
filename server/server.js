@@ -18,8 +18,8 @@ app.use((req, res, next) => {
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Location'] }));
 app.use(express.json());
 
-const AUTHOR_FIELDS = ['name', 'born'];
 const BOOK_FIELDS = ['title', 'author', 'year', 'genre', 'read', 'rating', 'tags'];
+const AUTHOR_FIELDS = ['name', 'born'];
 const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
 
 function pick(body, fields) {
@@ -50,6 +50,24 @@ async function checkAuthorExists(authorId) {
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function translateDbError(err) {
+  if (err instanceof mongoose.Error.ValidationError) {
+    const details = Object.values(err.errors).map((e) => e.message);
+    return { status: 400, body: { error: 'Validation failed', details } };
+  }
+  if (err instanceof mongoose.Error.CastError) {
+    return { status: 400, body: { error: `Invalid value "${err.value}" for ${err.path}` } };
+  }
+  if (err && err.code === 11000) {
+    const fields = Object.keys(err.keyPattern ?? {});
+    let message = 'This item already exists';
+    if (fields.includes('title')) message = 'A book with this title by this author already exists';
+    if (fields.includes('name')) message = 'An author with this name already exists';
+    return { status: 409, body: { error: message } };
+  }
+  return null;
 }
 
 function validateListQuery(query) {
@@ -133,24 +151,6 @@ function validateListQuery(query) {
   }
 
   return { filter, options };
-}
-
-function translateDbError(err) {
-  if (err instanceof mongoose.Error.ValidationError) {
-    const details = Object.values(err.errors).map((e) => e.message);
-    return { status: 400, body: { error: 'Validation failed', details } };
-  }
-  if (err instanceof mongoose.Error.CastError) {
-    return { status: 400, body: { error: `Invalid value "${err.value}" for ${err.path}` } };
-  }
-  if (err && err.code === 11000) {
-    const fields = Object.keys(err.keyPattern ?? {});
-    let message = 'This item already exists';
-    if (fields.includes('title')) message = 'A book with this title by this author already exists';
-    if (fields.includes('name')) message = 'An author with this name already exists';
-    return { status: 409, body: { error: message } };
-  }
-  return null;
 }
 
 app.get('/api/authors', async (req, res) => {
@@ -313,6 +313,45 @@ app.patch('/api/books/:id', async (req, res) => {
   await book.save();
   await book.populate('author', 'name');
   res.json(book);
+});
+
+app.delete('/api/books/:id', async (req, res) => {
+  const id = readId(req, res);
+  if (id === null) return;
+
+  const book = await Book.findByIdAndDelete(id);
+  if (!book) {
+    return notFound(res, 'Book', id);
+  }
+  res.status(204).end();
+});
+
+app.get('/api/stats', async (req, res) => {
+  const [totals, genres] = await Promise.all([
+    Book.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          read: { $sum: { $cond: ['$read', 1, 0] } },
+          averageRating: { $avg: '$rating' },
+        },
+      },
+    ]),
+    Book.aggregate([{ $group: { _id: '$genre', count: { $sum: 1 } } }]),
+  ]);
+
+  const summary = totals[0] ?? { total: 0, read: 0, averageRating: null };
+  const averageRating =
+    summary.averageRating === null ? null : Math.round(summary.averageRating * 10) / 10;
+
+  res.json({
+    total: summary.total,
+    read: summary.read,
+    unread: summary.total - summary.read,
+    averageRating,
+    byGenre: Object.fromEntries(genres.map((g) => [g._id, g.count])),
+  });
 });
 
 app.get('/api/crash', async () => {
