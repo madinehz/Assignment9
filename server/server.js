@@ -1,3 +1,4 @@
+import { requestLogger } from './middleware/requestLogger.js';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
@@ -17,10 +18,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
 
 const app = express();
 
-app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl}`);
-  next();
-});
+app.use(requestLogger);
 
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Location'] }));
 app.use(express.json());
