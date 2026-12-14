@@ -614,7 +614,33 @@ docker compose exec mongo mongosh readinglist --quiet --eval "db.books.getIndexe
 
 ## Reasoning questions
 
-_Added in a later commit._
+### 1. Persistence
+
+After restarting the server, all 9 books were still there, because the data is stored in MongoDB and not in the server's memory like in Assignment 9. After `docker compose down` and `docker compose up -d`, the container was removed and created again, but the 9 books were still there, because the data is kept in the named volume `mongo-data` (`volumes: - mongo-data:/data/db` in `compose.yaml`) and `down` does not delete volumes. After `docker compose down -v` and `docker compose up -d`, all books were gone and `/api/stats` showed `total: 0`, because `-v` also deletes the volume `assignment9_mongo-data`, so `up` created a new empty volume and the database started from zero.
+
+### 2. `unique`
+
+When I created the same book twice, Mongoose gave a `MongoServerError` with code `11000`. `unique: true` is not a validator: it only makes MongoDB create a unique index. Mongoose does not check for duplicates before saving; the database itself rejects the duplicate when it writes, so the error is not a `ValidationError`. In `server.js`, `translateDbError` checks `err.code === 11000` and turns it into HTTP `409` with the message "A book with this title by this author already exists".
+
+### 3. Update validators
+
+With `findByIdAndUpdate` and no options, the validator did not run and the year `3000` was saved in the database. With `runValidators: true`, I got a `ValidationError` with the message "year must be between 1000 and 2026" and nothing was saved. The assignment asks for find → change → `save()` in `PATCH` and `PUT` because `save()` always runs all validators, so we do not need to remember an extra option. Also, the rating validator uses `this.read`, and in `save()` `this` is the book document itself, so this rule is checked correctly.
+
+### 4. Not found vs invalid
+
+If the id has a wrong format, like `abc`, Mongoose cannot turn it into an ObjectId and gives a `CastError`, but my API checks it with `mongoose.isObjectIdOrHexString` before it reaches Mongoose and returns `400`. If the id has the right format but no book has it, `findById` does not throw an error and returns `null`, so the API returns `404`. So `400` means the client's request itself is wrong, and `404` means the request is correct but nothing was found with that id.
+
+### 5. Embedding vs referencing
+
+Tags are embedded because there are only a few of them, they belong only to that book, and they are usually shown together with the book. The author is referenced because one author can have several books, and a change to the author's data must apply to all of their books. If tags became important on their own, for example if every tag had a colour and a description and we wanted to manage them from one place, it would be better to store tags as a reference too.
+
+### 6. Integrity and `populate`
+
+After I removed the check and deleted J.R.R. Tolkien, The Hobbit came back with `"author": null`, because the book still stores Tolkien's ObjectId but it no longer points to an existing document. My code prevents this in the route `DELETE /api/authors/:id`: it counts the author's books with `Book.countDocuments({ author: id })` and, if the count is more than zero, returns `409` and does not delete the author. With Mongoose debug on, a list of 10 books sent 3 queries in total: `books.find` for the books, `books.countDocuments` for `X-Total-Count`, and `authors.find` with `$in`, which is the `populate` query. So `populate` added only one query, got all the authors at once, and put them in place of the ids in Node.
+
+### 7. Secrets and configuration
+
+`MONGODB_URI` is in `server/.env`, `server/.env.example` and `server/server.js` (only as a local default). `server/.env` is not committed because `.gitignore` ignores `.env` (`git check-ignore -v server/.env` shows `.gitignore:5:.env`); `.env.example` and `server.js` are committed, but they only contain the local address without any password, so a real secret only goes in `.env`. A classmate, or the owner of a hosted database, only needs to change `MONGODB_URI` in their own `.env` or as an environment variable, and the code reads it from `process.env.MONGODB_URI` without any change.
 
 ## Self-study
 
