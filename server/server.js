@@ -4,7 +4,8 @@ import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
 import User from './models/User.js';
-import { passwordProblem, hashPassword } from './passwords.js';
+import { passwordProblem, hashPassword, checkPassword } from './passwords.js';
+import { signToken } from './tokens.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { validateId } from './middleware/validateId.js';
 
@@ -167,6 +168,24 @@ app.post('/api/auth/register', async (req, res) => {
   const user = new User({ email, passwordHash: await hashPassword(password) });
   await user.save();
   res.status(201).json(user);
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body ?? {};
+
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'email and password must be strings' });
+  }
+
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+  const passwordMatches = await checkPassword(password, user?.passwordHash);
+
+  if (!user || !passwordMatches) {
+    res.set('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+
+  res.json({ token: signToken(user), user });
 });
 
 app.get('/api/authors', async (req, res) => {
@@ -391,7 +410,7 @@ app.use((err, req, res, next) => {
 
 try {
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
-  await Promise.all([Author.init(), Book.init()]);
+  await Promise.all([Author.init(), Book.init(), User.init()]);
   console.log('Connected to MongoDB');
 } catch (err) {
   console.error(`Could not connect to MongoDB: ${err.message}`);

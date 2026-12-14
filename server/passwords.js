@@ -2,6 +2,8 @@ import bcrypt from 'bcrypt';
 
 export const BCRYPT_COST = 12;
 
+const DUMMY_HASH = await bcrypt.hash('dummy-password-for-unknown-emails', BCRYPT_COST);
+
 export function passwordProblem(password) {
   if (typeof password !== 'string') {
     return 'password must be a string';
@@ -17,4 +19,8 @@ export function passwordProblem(password) {
 
 export function hashPassword(password) {
   return bcrypt.hash(password, BCRYPT_COST);
+}
+
+export function checkPassword(password, hash) {
+  return bcrypt.compare(password, hash ?? DUMMY_HASH);
 }
