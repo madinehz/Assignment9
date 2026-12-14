@@ -1,14 +1,14 @@
-import { requestLogger } from './middleware/requestLogger.js';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { validateId } from './middleware/validateId.js';
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist';
-
 const JWT_SECRET = process.env.JWT_SECRET;
 
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
@@ -30,15 +30,6 @@ const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
 function pick(body, fields) {
   const source = typeof body === 'object' && body !== null && !Array.isArray(body) ? body : {};
   return Object.fromEntries(Object.entries(source).filter(([key]) => fields.includes(key)));
-}
-
-function readId(req, res) {
-  const { id } = req.params;
-  if (!mongoose.isObjectIdOrHexString(id)) {
-    res.status(400).json({ error: `Invalid id "${id}": it must be a 24-character hex ObjectId` });
-    return null;
-  }
-  return id;
 }
 
 function notFound(res, what, id) {
@@ -163,9 +154,8 @@ app.get('/api/authors', async (req, res) => {
   res.json(authors);
 });
 
-app.get('/api/authors/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.get('/api/authors/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const author = await Author.findById(id);
   if (!author) {
@@ -180,9 +170,8 @@ app.post('/api/authors', async (req, res) => {
   res.status(201).location(`/api/authors/${author.id}`).json(author);
 });
 
-app.patch('/api/authors/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.patch('/api/authors/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const author = await Author.findById(id);
   if (!author) {
@@ -193,9 +182,8 @@ app.patch('/api/authors/:id', async (req, res) => {
   res.json(author);
 });
 
-app.delete('/api/authors/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.delete('/api/authors/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const author = await Author.findById(id);
   if (!author) {
@@ -236,9 +224,8 @@ app.get('/api/books', async (req, res) => {
   res.json(books);
 });
 
-app.get('/api/books/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.get('/api/books/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const book = await Book.findById(id).populate('author', 'name');
   if (!book) {
@@ -263,9 +250,8 @@ app.post('/api/books', async (req, res) => {
   res.status(201).location(`/api/books/${book.id}`).json(book);
 });
 
-app.put('/api/books/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.put('/api/books/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const book = await Book.findById(id);
   if (!book) {
@@ -292,9 +278,8 @@ app.put('/api/books/:id', async (req, res) => {
   res.json(book);
 });
 
-app.patch('/api/books/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.patch('/api/books/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const book = await Book.findById(id);
   if (!book) {
@@ -320,9 +305,8 @@ app.patch('/api/books/:id', async (req, res) => {
   res.json(book);
 });
 
-app.delete('/api/books/:id', async (req, res) => {
-  const id = readId(req, res);
-  if (id === null) return;
+app.delete('/api/books/:id', validateId, async (req, res) => {
+  const { id } = req.params;
 
   const book = await Book.findByIdAndDelete(id);
   if (!book) {
