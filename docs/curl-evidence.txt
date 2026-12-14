@@ -1,0 +1,194 @@
+
+### 1. Statistics before changes
+$ curl http://localhost:3000/api/stats
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"total":9,"read":5,"unread":4,"averageRating":4.5,"byGenre":{"fiction":3,"fantasy":2,"history":2,"science":2}}
+
+
+### 2. List books: sorted by title, page 1, limit 3 (X-Total-Count header)
+$ curl http://localhost:3000/api/books?sort=title&order=asc&limit=3&page=1
+HTTP/1.1 200 OK
+X-Total-Count: 9
+Content-Type: application/json; charset=utf-8
+
+[{"title":"1984","author":{"name":"George Orwell","id":"6b1fd95510b736ce53bda3f7"},"year":1949,"genre":"fiction","read":true,"rating":4,"tags":["dystopia","classic"],"createdAt":"2026-12-14T11:56:05.230Z","updatedAt":"2026-12-14T11:56:05.230Z","id":"6b1fd95510b736ce53bda3fd"},{"title":"Animal Farm","author":{"name":"George Orwell","id":"6b1fd95510b736ce53bda3f7"},"year":1945,"genre":"fiction","read":true,"rating":null,"tags":[],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda3fe"},{"title":"Cosmos","author":{"name":"Carl Sagan","id":"6b1fd95510b736ce53bda3f9"},"year":1980,"genre":"science","read":true,"rating":4,"tags":["space","astronomy"],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda401"}]
+
+
+### 3. Filter by tag
+$ curl http://localhost:3000/api/books?tag=classic&limit=5
+HTTP/1.1 200 OK
+X-Total-Count: 3
+Content-Type: application/json; charset=utf-8
+
+[{"title":"The Hobbit","author":{"name":"J.R.R. Tolkien","id":"6b1fd95510b736ce53bda3f6"},"year":1937,"genre":"fantasy","read":true,"rating":5,"tags":["classic","adventure"],"createdAt":"2026-12-14T11:56:05.229Z","updatedAt":"2026-12-14T11:56:05.229Z","id":"6b1fd95510b736ce53bda3fb"},{"title":"1984","author":{"name":"George Orwell","id":"6b1fd95510b736ce53bda3f7"},"year":1949,"genre":"fiction","read":true,"rating":4,"tags":["dystopia","classic"],"createdAt":"2026-12-14T11:56:05.230Z","updatedAt":"2026-12-14T11:56:05.230Z","id":"6b1fd95510b736ce53bda3fd"},{"title":"Dune","author":{"name":"Frank Herbert","id":"6b1fd95510b736ce53bda3fa"},"year":1965,"genre":"fiction","read":true,"rating":5,"tags":["space","classic"],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda403"}]
+
+
+### 4. One book with the author populated
+$ curl http://localhost:3000/api/books/6b1fd95510b736ce53bda3fb
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"title":"The Hobbit","author":{"name":"J.R.R. Tolkien","id":"6b1fd95510b736ce53bda3f6"},"year":1937,"genre":"fantasy","read":true,"rating":5,"tags":["classic","adventure"],"createdAt":"2026-12-14T11:56:05.229Z","updatedAt":"2026-12-14T11:56:05.229Z","id":"6b1fd95510b736ce53bda3fb"}
+
+
+### 5. Create an author (201 + Location)
+$ curl -X POST http://localhost:3000/api/authors -H 'Content-Type: application/json' -d '{"name":"Isaac Asimov","born":1920}'
+HTTP/1.1 201 Created
+Location: /api/authors/6b1fd9b26236c8d0877b10e3
+Content-Type: application/json; charset=utf-8
+
+{"name":"Isaac Asimov","born":1920,"createdAt":"2026-12-14T11:57:38.471Z","updatedAt":"2026-12-14T11:57:38.471Z","id":"6b1fd9b26236c8d0877b10e3"}
+
+
+### 6. Create a book (201 + Location, author populated, tags trimmed and lowercased)
+$ curl -X POST http://localhost:3000/api/books -H 'Content-Type: application/json' -d '{"title":"Foundation","author":"6b1fd9b26236c8d0877b10e3","year":1951,"genre":"fiction","tags":["Sci-Fi"," Classic "]}'
+HTTP/1.1 201 Created
+Location: /api/books/6b1fd9b3ccbd291013b9c335
+Content-Type: application/json; charset=utf-8
+
+{"title":"Foundation","author":{"name":"Isaac Asimov","id":"6b1fd9b26236c8d0877b10e3"},"year":1951,"genre":"fiction","read":false,"rating":null,"tags":["sci-fi","classic"],"createdAt":"2026-12-14T11:57:39.969Z","updatedAt":"2026-12-14T11:57:39.969Z","id":"6b1fd9b3ccbd291013b9c335"}
+
+
+### 7. Duplicate title by the same author, different capitals (409)
+$ curl -X POST http://localhost:3000/api/books -H Content-Type: application/json -d {"title":"FOUNDATION","author":"6b1fd9b26236c8d0877b10e3","year":1951}
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+
+{"error":"A book with this title by this author already exists"}
+
+
+### 8. Validation errors with details (400)
+$ curl -X POST http://localhost:3000/api/books -H Content-Type: application/json -d {"title":"","author":"6b1fd9b26236c8d0877b10e3","year":3000,"genre":"poetry","tags":["a","b","c","d","e","f"]}
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Validation failed","details":["title is required","year must be between 1000 and 2026","genre must be one of: fiction, non-fiction, science, history, fantasy, other","a book can have at most 5 tags"]}
+
+
+### 9. Rating on an unread book (400)
+$ curl -X POST http://localhost:3000/api/books -H Content-Type: application/json -d {"title":"I, Robot","author":"6b1fd9b26236c8d0877b10e3","year":1950,"read":false,"rating":5}
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Validation failed","details":["rating is only allowed when read is true"]}
+
+
+### 10. Author that does not exist (400)
+$ curl -X POST http://localhost:3000/api/books -H Content-Type: application/json -d {"title":"Ghost Book","author":"000000000000000000000000","year":2000}
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"author with id 000000000000000000000000 does not exist"}
+
+
+### 11a. Malformed id (400)
+$ curl http://localhost:3000/api/books/abc
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Invalid id \"abc\": it must be a 24-character hex ObjectId"}
+
+
+### 11b. Well-formed id that does not exist (404)
+$ curl http://localhost:3000/api/books/000000000000000000000000
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{"error":"Book with id 000000000000000000000000 not found"}
+
+
+### 12. PATCH: mark the new book as read with rating 5 (200)
+$ curl -X PATCH http://localhost:3000/api/books/6b1fd9b3ccbd291013b9c335 -H Content-Type: application/json -d {"read":true,"rating":5}
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"title":"Foundation","author":{"name":"Isaac Asimov","id":"6b1fd9b26236c8d0877b10e3"},"year":1951,"genre":"fiction","read":true,"rating":5,"tags":["sci-fi","classic"],"createdAt":"2026-12-14T11:57:39.969Z","updatedAt":"2026-12-14T11:57:41.559Z","id":"6b1fd9b3ccbd291013b9c335"}
+
+
+### 13. Duplicate author name (409)
+$ curl -X POST http://localhost:3000/api/authors -H Content-Type: application/json -d {"name":"Isaac Asimov"}
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+
+{"error":"An author with this name already exists"}
+
+
+### 14. Delete an author who still has books (409)
+$ curl -X DELETE http://localhost:3000/api/authors/6b1fd95510b736ce53bda3f6
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+
+{"error":"Cannot delete author \"J.R.R. Tolkien\": they still have 2 book(s)"}
+
+
+### 15a. Delete the new book (204)
+$ curl -X DELETE http://localhost:3000/api/books/6b1fd9b3ccbd291013b9c335
+HTTP/1.1 204 No Content
+
+
+
+### 15b. Delete it again (404)
+$ curl -X DELETE http://localhost:3000/api/books/6b1fd9b3ccbd291013b9c335
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{"error":"Book with id 6b1fd9b3ccbd291013b9c335 not found"}
+
+
+### 16. Delete the author now that he has no books (204)
+$ curl -X DELETE http://localhost:3000/api/authors/6b1fd9b26236c8d0877b10e3
+HTTP/1.1 204 No Content
+
+
+
+### 17a. Invalid sort field (400)
+$ curl http://localhost:3000/api/books?sort=price
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"sort must be one of: title, year, rating, createdAt"}
+
+
+### 17b. Repeated query parameter (400)
+$ curl http://localhost:3000/api/books?genre=fiction&genre=science
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Query parameter \"genre\" must not be repeated"}
+
+
+### 18a. Sort by rating ascending (where do unrated books go?)
+$ curl http://localhost:3000/api/books?sort=rating&order=asc&limit=4
+HTTP/1.1 200 OK
+X-Total-Count: 9
+Content-Type: application/json; charset=utf-8
+
+[{"title":"The Lord of the Rings","author":{"name":"J.R.R. Tolkien","id":"6b1fd95510b736ce53bda3f6"},"year":1954,"genre":"fantasy","read":false,"rating":null,"tags":[],"createdAt":"2026-12-14T11:56:05.230Z","updatedAt":"2026-12-14T11:56:05.230Z","id":"6b1fd95510b736ce53bda3fc"},{"title":"Animal Farm","author":{"name":"George Orwell","id":"6b1fd95510b736ce53bda3f7"},"year":1945,"genre":"fiction","read":true,"rating":null,"tags":[],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda3fe"},{"title":"Sapiens","author":{"name":"Yuval Noah Harari","id":"6b1fd95510b736ce53bda3f8"},"year":2011,"genre":"history","read":false,"rating":null,"tags":["humanity"],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda3ff"},{"title":"Homo Deus","author":{"name":"Yuval Noah Harari","id":"6b1fd95510b736ce53bda3f8"},"year":2015,"genre":"history","read":false,"rating":null,"tags":[],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda400"}]
+
+
+### 18b. Sort by rating descending
+$ curl http://localhost:3000/api/books?sort=rating&order=desc&limit=4
+HTTP/1.1 200 OK
+X-Total-Count: 9
+Content-Type: application/json; charset=utf-8
+
+[{"title":"Dune","author":{"name":"Frank Herbert","id":"6b1fd95510b736ce53bda3fa"},"year":1965,"genre":"fiction","read":true,"rating":5,"tags":["space","classic"],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda403"},{"title":"The Hobbit","author":{"name":"J.R.R. Tolkien","id":"6b1fd95510b736ce53bda3f6"},"year":1937,"genre":"fantasy","read":true,"rating":5,"tags":["classic","adventure"],"createdAt":"2026-12-14T11:56:05.229Z","updatedAt":"2026-12-14T11:56:05.229Z","id":"6b1fd95510b736ce53bda3fb"},{"title":"Cosmos","author":{"name":"Carl Sagan","id":"6b1fd95510b736ce53bda3f9"},"year":1980,"genre":"science","read":true,"rating":4,"tags":["space","astronomy"],"createdAt":"2026-12-14T11:56:05.231Z","updatedAt":"2026-12-14T11:56:05.231Z","id":"6b1fd95510b736ce53bda401"},{"title":"1984","author":{"name":"George Orwell","id":"6b1fd95510b736ce53bda3f7"},"year":1949,"genre":"fiction","read":true,"rating":4,"tags":["dystopia","classic"],"createdAt":"2026-12-14T11:56:05.230Z","updatedAt":"2026-12-14T11:56:05.230Z","id":"6b1fd95510b736ce53bda3fd"}]
+
+
+### 19. Malformed JSON body (400)
+$ curl -X POST http://localhost:3000/api/books -H Content-Type: application/json -d {"title": "oops"
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Malformed JSON in request body"}
+
+
+### 20. Statistics after changes
+$ curl http://localhost:3000/api/stats
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"total":9,"read":5,"unread":4,"averageRating":4.5,"byGenre":{"science":2,"history":2,"fantasy":2,"fiction":3}}
+
