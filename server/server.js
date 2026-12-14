@@ -3,6 +3,8 @@ import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
+import User from './models/User.js';
+import { passwordProblem, hashPassword } from './passwords.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { validateId } from './middleware/validateId.js';
 
@@ -61,6 +63,7 @@ function translateDbError(err) {
     let message = 'This item already exists';
     if (fields.includes('title')) message = 'A book with this title by this author already exists';
     if (fields.includes('name')) message = 'An author with this name already exists';
+    if (fields.includes('email')) message = 'An account with this email already exists';
     return { status: 409, body: { error: message } };
   }
   return null;
@@ -148,6 +151,23 @@ function validateListQuery(query) {
 
   return { filter, options };
 }
+
+app.post('/api/auth/register', async (req, res) => {
+  const { email, password } = req.body ?? {};
+
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'email and password must be strings' });
+  }
+
+  const problem = passwordProblem(password);
+  if (problem) {
+    return res.status(400).json({ error: 'Validation failed', details: [problem] });
+  }
+
+  const user = new User({ email, passwordHash: await hashPassword(password) });
+  await user.save();
+  res.status(201).json(user);
+});
 
 app.get('/api/authors', async (req, res) => {
   const authors = await Author.find().sort({ name: 1 }).collation({ locale: 'en' });
