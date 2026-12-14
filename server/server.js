@@ -7,6 +7,7 @@ import User from './models/User.js';
 import { passwordProblem, hashPassword, checkPassword } from './passwords.js';
 import { signToken } from './tokens.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { requireAuth, requireRole } from './middleware/auth.js';
 import { validateId } from './middleware/validateId.js';
 
 const PORT = process.env.PORT || 3000;
@@ -186,6 +187,12 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   res.json({ token: signToken(user), user });
+});
+
+app.use(['/api/me', '/api/books', '/api/authors', '/api/stats'], requireAuth);
+
+app.get('/api/me', (req, res) => {
+  res.json(req.user);
 });
 
 app.get('/api/authors', async (req, res) => {
