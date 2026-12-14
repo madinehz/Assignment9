@@ -644,8 +644,32 @@ After I removed the check and deleted J.R.R. Tolkien, The Hobbit came back with 
 
 ## Self-study
 
-_Added in a later commit._
+### 1. Case-insensitive unique title (collation)
+
+I learned that with a normal unique index, `Foundation` and `FOUNDATION` count as two different titles, but with the collation `{ locale: 'en', strength: 2 }` the difference between capital and small letters is ignored. I used this collation on the `{ title, author }` index in `Book.js`, and I also added `.collation({ locale: 'en' })` to the sort in `GET /api/books`. To test it, curl output 7 tried to add `FOUNDATION` and got `409`, and `getIndexes()` in the mongosh section shows `strength: 2`.
+
+### 2. Statistics with the aggregation pipeline
+
+Instead of loading all books into JavaScript and counting them, `Book.aggregate()` with a `$group` stage computes the statistics inside MongoDB and returns only the final result. One aggregation computes the totals (number of books, read books and average rating) and a second one counts the books in each genre. `$avg` ignores `null` values, so unrated books do not change the average; to test it, after deleting The Hobbit the average changed from 4.5 to 4.3 (curl output 21).
+
+### 3. `isValidObjectId` vs `isObjectIdOrHexString`
+
+I tested both functions with different values: an ObjectId, a 12-byte `Uint8Array`, a 24-character hex string, a 12-character string and a number. `isValidObjectId` accepted even the 12-byte `Uint8Array`, but `isObjectIdOrHexString` rejected it; in Mongoose 9 both functions rejected the 12-character string and the number. Because an id in the URL or body must be exactly an ObjectId or a 24-character hex string, I used `isObjectIdOrHexString` to have a stricter and clearer check.
+
+### 4. Mongoose debug mode
+
+With `mongoose.set('debug', true)` the queries that Mongoose sends to MongoDB are printed in the terminal. When the server started, I saw that `Model.init()` sent `authors.createIndex` and `books.createIndex` to build the indexes, and that `populate` ran only one `authors.find` with `$in` for a list of 10 books. I turned this option on only temporarily for debugging and did not keep it in the final code, so the logs do not get crowded.
+
+### 5. `lean()` and the `toJSON` transform
+
+Without `lean()`, Mongoose returns a full document and our `toJSON` transform runs, so `_id` becomes `id` and `__v` is removed. With `.lean()`, a plain JavaScript object is returned, so the transform does not run and `_id` and `__v` stay in the result (I checked it by printing the same book both ways). That is why the API does not use `lean()`: the responses stay consistent, and methods like `save()` are available for `PUT` and `PATCH`.
+
+### 6. MongoDB logs with `docker compose logs`
+
+With `docker compose logs --tail 15 mongo` I read the logs of the MongoDB container and saw that my script connected with Mongoose 9.13.4 and Node.js 26, opened several connections, and closed them with `disconnect()`. I also saw that the connection was made without authentication and that WiredTiger saved a checkpoint. These logs are useful for debugging, for example when the server cannot connect, to see whether the connection reached MongoDB at all.
 
 ## Challenges
 
-_Added in a later commit._
+1. **`EADDRINUSE: port 3000`.** An old server was still running in another terminal, so port 3000 was already in use. I closed the extra terminal and started the server again.
+2. **`author` in React.** `author` changed from a simple string to an object like `{ id, name }`, so the old code that rendered `book.author` gave an error. I changed it to `book.author?.name`.
+3. **My guess about `isValidObjectId` was wrong.** I thought it accepts a 12-character string and a number too, but in Mongoose 9 the result was different. I ran a few experiments to see the real behaviour of the two functions, and then I used `isObjectIdOrHexString`.
