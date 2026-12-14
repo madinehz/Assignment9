@@ -7,8 +7,8 @@ import User from './models/User.js';
 import { passwordProblem, hashPassword, checkPassword } from './passwords.js';
 import { signToken } from './tokens.js';
 import { requestLogger } from './middleware/requestLogger.js';
-import { requireAuth, requireRole } from './middleware/auth.js';
 import { validateId } from './middleware/validateId.js';
+import { requireAuth, requireRole } from './middleware/auth.js';
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
@@ -253,6 +253,7 @@ app.get('/api/books', async (req, res) => {
     return res.status(400).json({ error });
   }
 
+  filter.owner = req.user._id;
   const direction = options.order === 'desc' ? -1 : 1;
   const skip = (options.page - 1) * options.limit;
 
@@ -273,7 +274,7 @@ app.get('/api/books', async (req, res) => {
 app.get('/api/books/:id', validateId, async (req, res) => {
   const { id } = req.params;
 
-  const book = await Book.findById(id).populate('author', 'name');
+  const book = await Book.findOne({ _id: id, owner: req.user._id }).populate('author', 'name');
   if (!book) {
     return notFound(res, 'Book', id);
   }
@@ -290,7 +291,7 @@ app.post('/api/books', async (req, res) => {
     }
   }
 
-  const book = new Book(fields);
+  const book = new Book({ ...fields, owner: req.user._id });
   await book.save();
   await book.populate('author', 'name');
   res.status(201).location(`/api/books/${book.id}`).json(book);
@@ -299,7 +300,7 @@ app.post('/api/books', async (req, res) => {
 app.put('/api/books/:id', validateId, async (req, res) => {
   const { id } = req.params;
 
-  const book = await Book.findById(id);
+  const book = await Book.findOne({ _id: id, owner: req.user._id });
   if (!book) {
     return notFound(res, 'Book', id);
   }
@@ -327,7 +328,7 @@ app.put('/api/books/:id', validateId, async (req, res) => {
 app.patch('/api/books/:id', validateId, async (req, res) => {
   const { id } = req.params;
 
-  const book = await Book.findById(id);
+  const book = await Book.findOne({ _id: id, owner: req.user._id });
   if (!book) {
     return notFound(res, 'Book', id);
   }
@@ -354,7 +355,7 @@ app.patch('/api/books/:id', validateId, async (req, res) => {
 app.delete('/api/books/:id', validateId, async (req, res) => {
   const { id } = req.params;
 
-  const book = await Book.findByIdAndDelete(id);
+  const book = await Book.findOneAndDelete({ _id: id, owner: req.user._id });
   if (!book) {
     return notFound(res, 'Book', id);
   }
@@ -364,6 +365,7 @@ app.delete('/api/books/:id', validateId, async (req, res) => {
 app.get('/api/stats', async (req, res) => {
   const [totals, genres] = await Promise.all([
     Book.aggregate([
+      { $match: { owner: req.user._id } },
       {
         $group: {
           _id: null,
@@ -373,7 +375,10 @@ app.get('/api/stats', async (req, res) => {
         },
       },
     ]),
-    Book.aggregate([{ $group: { _id: '$genre', count: { $sum: 1 } } }]),
+    Book.aggregate([
+      { $match: { owner: req.user._id } },
+      { $group: { _id: '$genre', count: { $sum: 1 } } },
+    ]),
   ]);
 
   const summary = totals[0] ?? { total: 0, read: 0, averageRating: null };
