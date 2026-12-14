@@ -530,7 +530,87 @@ Books with the same rating are ordered by `_id` as a tie-breaker, so paging is s
 
 ## Evidence: mongosh
 
-_Added in a later commit._
+These commands read the database directly, without the API. They show how the data is really stored.
+
+### A book document
+
+```bash
+docker compose exec mongo mongosh readinglist --quiet --eval "db.books.findOne()"
+```
+
+```js
+{
+  _id: ObjectId('6b1fd95510b736ce53bda3fb'),
+  title: 'The Hobbit',
+  author: ObjectId('6b1fd95510b736ce53bda3f6'),
+  year: 1937,
+  genre: 'fantasy',
+  read: true,
+  rating: 5,
+  tags: [ 'classic', 'adventure' ],
+  __v: 0,
+  createdAt: ISODate('2026-12-14T11:56:05.229Z'),
+  updatedAt: ISODate('2026-12-14T11:56:05.229Z')
+}
+```
+
+- `author` is stored only as an **ObjectId** (a reference). The name is not copied into the book. The API adds the name with `populate('author', 'name')` (compare with curl output 4).
+- `tags` is an **embedded** array inside the book document.
+- `_id` and `__v` exist in the database, but the API returns `id` and hides `__v` because of the shared `toJSON` transform.
+- `createdAt` and `updatedAt` are added by `timestamps: true`.
+
+### An author document
+
+```bash
+docker compose exec mongo mongosh readinglist --quiet --eval "db.authors.findOne()"
+```
+
+```js
+{
+  _id: ObjectId('6b1fd95510b736ce53bda3f6'),
+  name: 'J.R.R. Tolkien',
+  born: 1892,
+  __v: 0,
+  createdAt: ISODate('2026-12-14T11:56:05.205Z'),
+  updatedAt: ISODate('2026-12-14T11:56:05.205Z')
+}
+```
+
+The `_id` of this author is the same value as `author` in the book above. That is the reference between the two collections.
+
+### Indexes of the books collection
+
+```bash
+docker compose exec mongo mongosh readinglist --quiet --eval "db.books.getIndexes()"
+```
+
+```js
+[
+  { v: 2, key: { _id: 1 }, name: '_id_' },
+  {
+    v: 2,
+    key: { title: 1, author: 1 },
+    name: 'title_1_author_1',
+    unique: true,
+    collation: {
+      locale: 'en',
+      caseLevel: false,
+      caseFirst: 'off',
+      strength: 2,
+      numericOrdering: false,
+      alternate: 'non-ignorable',
+      maxVariable: 'punct',
+      normalization: false,
+      backwards: false,
+      version: '57.1'
+    }
+  }
+]
+```
+
+- `title_1_author_1` is the compound index from `Book.js`. It was created by `Book.init()` when the server started.
+- `unique: true` means the same title by the same author is rejected (curl output 7 gives 409).
+- `strength: 2` means the comparison ignores capital letters, so `Foundation` and `FOUNDATION` count as the same title.
 
 ## Reasoning questions
 
