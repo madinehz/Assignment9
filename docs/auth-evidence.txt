@@ -1,0 +1,176 @@
+
+### 1. Register a user (201, no hash in the response)
+$ curl -i -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"Grace@Example.com","password":"grace-password-1"}'
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+
+{"email":"grace@example.com","role":"user","createdAt":"2026-12-15T11:45:57.415Z","updatedAt":"2026-12-15T11:45:57.415Z","id":"6b212875df218b39b6364fe3"}
+
+
+### 2. Register with an extra "role": "admin" (still a normal user)
+$ curl -i -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"henry@example.com","password":"henry-password-1","role":"admin"}'
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+
+{"email":"henry@example.com","role":"user","createdAt":"2026-12-15T11:45:58.027Z","updatedAt":"2026-12-15T11:45:58.027Z","id":"6b212876df218b39b6364fe4"}
+
+
+### 3. Duplicate email, different capitals (409)
+$ curl -i -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"GRACE@example.com","password":"another-password"}'
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+
+{"error":"An account with this email already exists"}
+
+
+### 4. Invalid email (400)
+$ curl -i -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"not-an-email","password":"long-enough-1"}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Validation failed","details":["email must be a valid email address"]}
+
+
+### 5. Password too short (400)
+$ curl -i -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"ivy@example.com","password":"short"}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"error":"Validation failed","details":["password must be at least 8 characters long"]}
+
+
+### 6. Log in (200, token and user)
+$ curl -i -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"email":"grace@example.com","password":"grace-password-1"}'
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YjIxMjg3NWRmMjE4YjM5YjYzNjRmZTMiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NzMzNTE2MCwiZXhwIjoxNzk3MzM4NzYwfQ.AB6-eUlY6o-AXLYFaKJ6TnKM5ujvKPRTJAYXkUI5wMc","user":{"email":"grace@example.com","role":"user","createdAt":"2026-12-15T11:45:57.415Z","updatedAt":"2026-12-15T11:45:57.415Z","id":"6b212875df218b39b6364fe3"}}
+
+
+### 7. Wrong password (401)
+$ curl -i -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"email":"grace@example.com","password":"wrong-password"}'
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+
+{"error":"Invalid email or password"}
+
+
+### 8. Unknown email (401, same as 7)
+$ curl -i -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"email":"nobody@example.com","password":"wrong-password"}'
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+
+{"error":"Invalid email or password"}
+
+
+### 9. GET /api/me with a token (200)
+$ curl -i http://localhost:3000/api/me -H "Authorization: Bearer $GRACE"
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"email":"grace@example.com","role":"user","createdAt":"2026-12-15T11:45:57.415Z","updatedAt":"2026-12-15T11:45:57.415Z","id":"6b212875df218b39b6364fe3"}
+
+
+### 10. GET /api/me without a token (401)
+$ curl -i http://localhost:3000/api/me
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+
+{"error":"Authentication required"}
+
+
+### 11. Tampered token: role changed to admin in the payload, old signature kept (401)
+$ curl -i http://localhost:3000/api/me -H "Authorization: Bearer $TAMPERED"
+payload of $TAMPERED: {"sub":"6b212875df218b39b6364fe3","role":"admin","iat":1797335162,"exp":1797338762}
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+
+{"error":"Authentication required"}
+
+
+### 12. Expired token: signed with the real secret and expiresIn 1s, used 2 seconds later (401)
+$ curl -i http://localhost:3000/api/me -H "Authorization: Bearer $EXPIRED"
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+
+{"error":"Authentication required"}
+
+
+### 13a. Bob reads his own book (200)
+$ curl -i http://localhost:3000/api/books/6b21287352f8013121786f2c -H "Authorization: Bearer $BOB"
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"title":"Animal Farm","owner":"6b21287352f8013121786f20","author":{"name":"George Orwell","id":"6b21287352f8013121786f23"},"year":1945,"genre":"fiction","read":true,"rating":null,"tags":[],"createdAt":"2026-12-15T11:45:55.783Z","updatedAt":"2026-12-15T11:45:55.783Z","id":"6b21287352f8013121786f2c"}
+
+
+### 13b. Alice reads Bob's book (404)
+$ curl -i http://localhost:3000/api/books/6b21287352f8013121786f2c -H "Authorization: Bearer $ALICE"
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{"error":"Book with id 6b21287352f8013121786f2c not found"}
+
+
+### 14. Create a book with an owner in the body (owner is the caller: 6b212875df218b39b6364fe3)
+$ curl -i -X POST http://localhost:3000/api/books -H "Authorization: Bearer $GRACE" -H 'Content-Type: application/json' -d '{"title":"Homage to Catalonia","author":"6b21287352f8013121786f23","year":1938,"owner":"000000000000000000000000"}'
+HTTP/1.1 201 Created
+Location: /api/books/6b212881df218b39b6364fe7
+Content-Type: application/json; charset=utf-8
+
+{"title":"Homage to Catalonia","owner":"6b212875df218b39b6364fe3","author":{"name":"George Orwell","id":"6b21287352f8013121786f23"},"year":1938,"genre":"other","read":false,"rating":null,"tags":[],"createdAt":"2026-12-15T11:46:09.879Z","updatedAt":"2026-12-15T11:46:09.879Z","id":"6b212881df218b39b6364fe7"}
+
+
+### 15. A normal user deletes an author (403)
+$ curl -i -X DELETE http://localhost:3000/api/authors/6b21287352f8013121786f23 -H "Authorization: Bearer $ALICE"
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{"error":"You do not have permission to do this"}
+
+
+### 16a. The administrator deletes an author who still has books (409)
+$ curl -i -X DELETE http://localhost:3000/api/authors/6b21287352f8013121786f23 -H "Authorization: Bearer $ADMIN"
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+
+{"error":"Cannot delete author \"George Orwell\": they still have 3 book(s)"}
+
+
+### 16b. The administrator deletes an author without books (204)
+$ curl -i -X DELETE http://localhost:3000/api/authors/6b212882df218b39b6364fe8 -H "Authorization: Bearer $ADMIN"
+HTTP/1.1 204 No Content
+
+
+
+### 17a. GET /api/stats for alice
+$ curl -i http://localhost:3000/api/stats -H "Authorization: Bearer $ALICE"
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"total":5,"read":4,"unread":1,"averageRating":4.5,"byGenre":{"science":1,"fiction":2,"fantasy":2}}
+
+
+### 17b. GET /api/stats for bob
+$ curl -i http://localhost:3000/api/stats -H "Authorization: Bearer $BOB"
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"total":5,"read":2,"unread":3,"averageRating":3,"byGenre":{"history":2,"fiction":2,"science":1}}
+
+
+### 18. Preflight for a request with an Authorization header (no token needed)
+$ curl -i -X OPTIONS http://localhost:3000/api/books -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization'
+HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin, Access-Control-Request-Headers
+Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE
+Access-Control-Allow-Headers: authorization
+Access-Control-Expose-Headers: X-Total-Count,Location
+
+
