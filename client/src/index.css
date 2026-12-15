@@ -184,3 +184,32 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
 }
+
+.auth-form {
+  max-width: 420px;
+  margin: 40px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.switch-mode {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #1d4ed8;
+  text-decoration: underline;
+}
