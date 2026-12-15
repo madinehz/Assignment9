@@ -222,3 +222,17 @@ button:disabled {
   gap: 8px;
   margin-bottom: 16px;
 }
+
+.author-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.author-actions {
+  display: flex;
+  gap: 8px;
+}

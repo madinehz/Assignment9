@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getBooks, getStats, createBook, replaceBook, patchBook, deleteBook } from '../api/books.js';
-import { getAuthors, createAuthor, deleteAuthor } from '../api/authors.js';
+import { getAuthors, createAuthor, updateAuthor, deleteAuthor } from '../api/authors.js';
 import BookFilters from '../components/BookFilters.jsx';
 import BookList from '../components/BookList.jsx';
 import BookForm from '../components/BookForm.jsx';
@@ -145,6 +145,12 @@ export default function BooksPage() {
     setAuthorsKey((key) => key + 1);
   }
 
+    async function handleUpdateAuthor(id, data) {
+    await updateAuthor(id, data);
+    setAuthorsKey((key) => key + 1);
+    reloadBooks();
+  }
+
   async function handleDeleteAuthor(id) {
     await deleteAuthor(id);
     setAuthorsKey((key) => key + 1);
@@ -168,8 +174,12 @@ export default function BooksPage() {
         onCancel={() => setEditingBook(null)}
       />
 
-      <AuthorsPanel authors={authors} onCreate={handleCreateAuthor} onDelete={handleDeleteAuthor} />
-
+      <AuthorsPanel
+        authors={authors}
+        onCreate={handleCreateAuthor}
+        onUpdate={handleUpdateAuthor}
+        onDelete={handleDeleteAuthor}
+      />
       <BookFilters filters={filters} authors={authors} onChange={handleFilterChange} />
 
       <ErrorMessage error={actionError} onClose={() => setActionError(null)} />
