@@ -216,7 +216,7 @@ app.post('/api/authors', async (req, res) => {
   res.status(201).location(`/api/authors/${author.id}`).json(author);
 });
 
-app.patch('/api/authors/:id', validateId, async (req, res) => {
+app.patch('/api/authors/:id', requireRole('admin'), validateId, async (req, res) => {
   const { id } = req.params;
 
   const author = await Author.findById(id);
@@ -228,7 +228,7 @@ app.patch('/api/authors/:id', validateId, async (req, res) => {
   res.json(author);
 });
 
-app.delete('/api/authors/:id', validateId, async (req, res) => {
+app.delete('/api/authors/:id', requireRole('admin'), validateId, async (req, res) => {
   const { id } = req.params;
 
   const author = await Author.findById(id);
