@@ -213,3 +213,12 @@ button:disabled {
   color: #1d4ed8;
   text-decoration: underline;
 }
+
+.user-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
