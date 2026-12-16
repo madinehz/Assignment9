@@ -497,11 +497,71 @@ Access-Control-Expose-Headers: X-Total-Count,Location
 
 ## Evidence: mongosh
 
-_Added in a later commit._
+These commands read the database directly inside the container, without the API.
+
+### A user document
+
+```bash
+docker compose exec mongo mongosh readinglist --quiet --eval "db.users.findOne()"
+```
+
+```js
+{
+  _id: ObjectId('6b21287352f8013121786f1f'),
+  email: 'alice@example.com',
+  passwordHash: '$2b$12$c0JMYO3MgDksB5E2bNLDSOs3EIeSYQ.Ww2s11R2SQAjyOfJqzpbf.',
+  role: 'user',
+  __v: 0,
+  createdAt: ISODate('2026-12-15T11:45:55.753Z'),
+  updatedAt: ISODate('2026-12-15T11:45:55.753Z')
+}
+```
+
+- **Stored:** the email in lower case, the bcrypt hash, the role and the timestamps.
+- `passwordHash` starts with `$2b$12$`: `2b` is the bcrypt version and `12` is the cost factor. The salt and the hash follow, so the salt does not need its own field.
+- **Not stored:** there is no `password` field and no plain-text password anywhere. The hash is in the database, but the API never returns it (`select: false` and the `toJSON` transform).
+
+### A book document
+
+```bash
+docker compose exec mongo mongosh readinglist --quiet --eval "db.books.findOne()"
+```
+
+```js
+{
+  _id: ObjectId('6b21287352f8013121786f27'),
+  title: 'The Hobbit',
+  owner: ObjectId('6b21287352f8013121786f1f'),
+  author: ObjectId('6b21287352f8013121786f22'),
+  year: 1937,
+  genre: 'fantasy',
+  read: true,
+  rating: 5,
+  tags: [ 'classic', 'adventure' ],
+  __v: 0,
+  createdAt: ISODate('2026-12-15T11:45:55.783Z'),
+  updatedAt: ISODate('2026-12-15T11:45:55.783Z')
+}
+```
+
+- `owner` and `author` are both stored only as **ObjectId references**, not as copies of the user or the author.
+- The `owner` here (`...6f1f`) is the same value as alice's `_id` above, so this book belongs to alice.
+- The API adds the author's name with `populate('author', 'name')`; the owner is never populated, because the client only ever sees its own books.
 
 ## Evidence: preflight in the browser
 
-_Added in a later commit._
+Logged in as alice, I opened the Network tab and reloaded the books page. Because the client sends an `Authorization` header to another origin (`localhost:5173` → `localhost:3000`), the browser first sends an `OPTIONS` **preflight** request for `/api/books`.
+
+![Preflight request in the Network tab](docs/preflight-auth.png)
+
+- **Request:** `OPTIONS http://localhost:3000/api/books?order=asc&page=1&limit=10`, with `Access-Control-Request-Headers: authorization`. The preflight itself carries **no token**.
+- **Response:** `204 No Content` with
+  - `Access-Control-Allow-Origin: http://localhost:5173`
+  - `Access-Control-Allow-Headers: authorization`
+  - `Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE`
+  - `Access-Control-Expose-Headers: X-Total-Count,Location`
+- These headers allowed the browser to send the real `GET` with `Authorization: Bearer ...` right after. The preflight succeeds without a token only because `cors` is registered **before** `requireAuth`.
+- The red, cancelled requests in the list are the first runs of the effects in React's development `StrictMode`; our `AbortController` cancels them and the second run is the real request.
 
 ## Reasoning questions
 
