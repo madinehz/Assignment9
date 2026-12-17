@@ -565,7 +565,35 @@ Logged in as alice, I opened the Network tab and reloaded the books page. Becaus
 
 ## Reasoning questions
 
-_Added in a later commit._
+### 1. Order
+
+When I registered `cors()` after `requireAuth`, the browser console showed a CORS error: the response to the preflight request did not pass the access control check because no `Access-Control-Allow-Origin` header was present. The first request that failed was the preflight `OPTIONS` request for `/api/books`, which got `401`. This happens because the preflight does not contain the `Authorization` header, so it reached `requireAuth` first and was rejected before the CORS middleware could add its headers. Because the preflight failed, the browser never sent the real `GET` request (`net::ERR_FAILED`), so `cors` must be registered before authentication.
+
+### 2. Hashing
+
+We use bcrypt instead of SHA-256 because SHA-256 is designed to be fast (100,000 hashes took only about 369 ms on my computer), while bcrypt is intentionally slow, has an adjustable cost, and includes a salt in the hash. In our test, cost 10 took about 84 ms, while cost 14 took about 1507 ms, making password guessing much slower for an attacker. However, the same delay applies to normal logins, so we chose cost 12 (about 0.3 seconds) as a balance between security and performance.
+
+### 3. Tampering
+
+The API rejected the tampered token with a `401` error because the signature no longer matched the modified payload, so `jwt.verify` threw a `JsonWebTokenError` ("invalid signature"). `jwt.decode` would have returned the modified `role: 'admin'` without checking the signature. This is unsafe because anyone can modify the payload and, if the application trusts it, a normal user could be treated as an admin.
+
+### 4. Status codes
+
+- **401:** `GET /api/me` without a token returns `401` because the user is not authenticated; `403` is wrong because the server does not know who the user is yet, and `404` is wrong because the route exists.
+- **403:** When alice (a user) tries to delete an author, the API returns `403` because she is authenticated but does not have the required role; `401` is wrong because her token is valid, and `404` is wrong because the author exists.
+- **404:** When alice requests bob's book, the API returns `404` because the book should appear as if it does not exist for alice; `403` would reveal that the book exists but she cannot access it, and `401` is wrong because alice is already authenticated.
+
+### 5. Login messages
+
+Both wrong-password and unknown-email attempts returned the same `401` status, `WWW-Authenticate: Bearer` header, and "Invalid email or password" message, with similar response times of about 0.3–0.4 seconds because a dummy hash is used for unknown emails. However, the registration route can still reveal whether an email exists by returning `409`, and very small timing differences could potentially be measured with a large number of requests.
+
+### 6. Logout
+
+After logging out, the old token still returned `200` when sent with curl. This is because logout only removes the token from `localStorage`; JWTs are stateless, so the server only checks the signature and expiration, meaning the token remains valid for up to one hour. To truly invalidate the token, the server would need a mechanism such as a denylist of revoked token ids that `requireAuth` checks, or a `tokenVersion` on the user that changes on logout.
+
+### 7. Token storage
+
+The client stores the token in `localStorage` under the `readingList.session` key, which makes it vulnerable to XSS because malicious JavaScript can read and steal the token. If the token were stored in an `httpOnly` cookie, JavaScript could not access it, so XSS could not directly steal the token, but the browser would automatically send the cookie with requests. This introduces the risk of CSRF, which can be mitigated using `SameSite` cookies or a CSRF token.
 
 ## Self-study
 
