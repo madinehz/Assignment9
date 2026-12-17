@@ -597,8 +597,52 @@ The client stores the token in `localStorage` under the `readingList.session` ke
 
 ## Self-study
 
-_Added in a later commit._
+### 1. The 72-byte limit of bcrypt
+
+bcrypt only uses the first 72 bytes of a password, so characters after that limit are ignored and two long passwords with the same first 72 bytes would get the same hash. We prevented this by checking the password length in **bytes** with `Buffer.byteLength(password, 'utf8')` before hashing and rejecting passwords longer than 72 bytes. Bytes matter, not characters, because one non-English character can take 2 to 4 bytes.
+
+### 2. The dummy hash in login
+
+A dummy hash is used when the email does not exist, so the server still performs a bcrypt comparison. This makes the response for an unknown email similar to a wrong password, in both content and time, and helps prevent timing-based email enumeration.
+
+### 3. A strong random secret
+
+We used `crypto.randomBytes` to generate a cryptographically secure random value (48 bytes, written as hex). This value was used as the JWT secret instead of a predictable string, and the server refuses to start if the secret is missing or shorter than 32 characters.
+
+### 4. jwt.verify options and errors
+
+We configured `jwt.verify` with `algorithms: ['HS256']`, so it accepts only the HS256 algorithm. This prevents tokens using an unexpected algorithm (for example `none`) from being accepted. `jwt.verify` throws a `TokenExpiredError` when `exp` is in the past and a `JsonWebTokenError` when the token is malformed or the signature is wrong (we saw "invalid signature" in the tampering test). `requireAuth` catches both and answers with the same generic `401`, so the client does not learn why the token was rejected.
+
+### 5. The WWW-Authenticate header
+
+The `WWW-Authenticate: Bearer` header tells the client that the API uses Bearer token authentication. It is returned with `401` responses, for example for a missing, invalid or expired token and for a failed login.
+
+### 6. Making an expired token
+
+We signed a token with the real secret and `expiresIn: '1s'`, so it expired one second after it was created, and sent it 2 seconds later. Its signature was still valid, so the `401` proves that the API also checks the expiry. This was useful for testing how the API handles expired JWTs.
+
+### 7. Refresh tokens
+
+A refresh token is a longer-lived token that can be used to obtain a new short-lived access token without making the user log in again. We did not implement refresh tokens in this project.
 
 ## Challenges
 
-_Added in a later commit._
+### 1. "Connection was reset" with node --watch on Windows
+
+Sometimes I got a "Connection was reset" error because the server was restarting with `--watch` on Windows, for example right after I ran another Node script such as the seed. I solved it by waiting for the server to finish restarting before sending the request again. For the evidence script, which runs the seed and many requests in a row, I started the server with `npm start` (without `--watch`).
+
+### 2. Port 5173 was already in use
+
+Another project was already using port 5173, so Vite started the client on port 5174 instead. The frontend then failed with a "Failed to fetch" error, because CORS only allows the origin in `CLIENT_ORIGIN` (`http://localhost:5173`). I solved it by stopping the other project and starting the client again on port 5173.
+
+### 3. Author PATCH and DELETE routes were mixed up
+
+While adding `requireRole('admin')`, I accidentally pasted the DELETE line over the PATCH line in `server.js`. As a result, `DELETE /api/authors/:id` returned `200` with an updated author, and `PATCH` reached the `404` fallback. I checked the routes, corrected the two lines so that each endpoint handled the intended request, and tested both again (`403` for alice, `200` and `204` for the admin).
+
+### 4. The page styling was deleted
+
+I accidentally used Ctrl+A when pasting new CSS and replaced the whole contents of `index.css`, which removed the page styling. I restored the full CSS file and checked the page again to make sure the styles were working.
+
+### 5. Keeping the seed passwords out of the evidence
+
+I needed to test the seeded users without exposing their passwords. The seed scripts read `SEED_PASSWORD` and `ADMIN_PASSWORD` from `server/.env`, which is ignored by git, while `.env.example` only contains placeholders. The evidence script also reads the passwords from `.env` and keeps the tokens in shell variables, so no password appears in the curl commands, the outputs or this README.
